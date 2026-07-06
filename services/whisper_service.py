@@ -1,9 +1,23 @@
 import asyncio
+import json
 import logging
+import subprocess
 from typing import Optional
 from faster_whisper import WhisperModel
 
 logger = logging.getLogger(__name__)
+
+
+def _get_audio_duration(path: str) -> float:
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path],
+            capture_output=True, text=True, timeout=10,
+        )
+        data = json.loads(result.stdout)
+        return float(data["format"]["duration"])
+    except Exception:
+        return 0.0
 
 
 class WhisperService:
@@ -22,7 +36,7 @@ class WhisperService:
             model_size,
             device=device,
             compute_type=compute_type,
-            num_workers=2
+            num_workers=1
         )
         logger.info(f"Model '{model_size}' loaded")
     
@@ -31,7 +45,9 @@ class WhisperService:
         audio_path: str,
         language: str = "ru",
         beam_size: int = 5,
-        vad_filter: bool = True
+        vad_filter: bool = True,
+        diarize: bool = False,
+        progress_callback=None,
     ) -> dict:
         try:
             loop = asyncio.get_event_loop()
@@ -46,13 +62,21 @@ class WhisperService:
             )
             
             text = " ".join([seg.text.strip() for seg in segments])
-            
+            segs = [
+                {"start": seg.start, "end": seg.end, "text": seg.text.strip(), "speaker": None}
+                for seg in segments
+            ]
+
+            duration = info.duration or _get_audio_duration(audio_path) or 0.0
+            logger.info("Duration: info.duration=%.1f, ffprobe=%.1f", info.duration if info.duration else 0, _get_audio_duration(audio_path))
+
             result = {
                 "text": text,
                 "language": info.language,
                 "language_probability": info.language_probability,
-                "duration": info.duration,
-                "segments_count": len(segments)
+                "duration": duration,
+                "segments_count": len(segments),
+                "segments": segs,
             }
             
             logger.info(f"Recognized ({info.language}): {text[:100]}...")
@@ -76,8 +100,9 @@ class WhisperService:
             beam_size=beam_size,
             vad_filter=vad_filter,
             vad_parameters=dict(
+                threshold=0.3,
                 min_silence_duration_ms=500,
-                speech_pad_ms=200
+                speech_pad_ms=400,
             )
         )
         return list(segments), info

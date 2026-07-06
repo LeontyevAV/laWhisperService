@@ -1,0 +1,9 @@
+WHISPER_MODEL_SIZE: /home/sasha/.cache/huggingface/hub/models--Systran--faster-whisper-small/snapshots/536b0662742c02347bc0e980a01041f333bce120
+WHISPER_DEVICE: cpu
+WHISPER_COMPUTE_TYPE: int8
+HOST: 0.0.0.0
+PORT: 9984
+MAX_FILE_SIZE_MB: 100
+LOG_FILE: logs/whisper.log
+LOG_LEVEL: INFO
+DATABASE_PATH: data/whisper_tasks.db
