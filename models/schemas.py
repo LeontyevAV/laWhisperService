@@ -45,7 +45,7 @@ class TaskStatusResponse(BaseModel):
     vad_filter: bool = True
     original_filename: str = ""
     file_size: int = 0
-    model_size: str = ""
+    model_size: Optional[str] = ""
     result: Optional[TranscriptionResponse] = None
     error: Optional[str] = None
 

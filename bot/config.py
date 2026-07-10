@@ -12,7 +12,12 @@ class BotSettings(BaseSettings):
     PROXY_URL: str = ""
     WHISPER_API_URL: str = "http://localhost:9984"
     WHISPER_API_KEY: str = ""
+    SPEECH_API_KEY: str = ""
     API_TIMEOUT: int = 300
+
+    @property
+    def api_key(self) -> str:
+        return self.WHISPER_API_KEY or self.SPEECH_API_KEY
 
 
 settings = BotSettings()

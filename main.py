@@ -10,6 +10,8 @@ from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Header, Depends, Query
+from fastapi.responses import JSONResponse
+from starlette import status
 import uvicorn
 
 from config import settings
@@ -104,7 +106,7 @@ def _format_task(task: dict) -> dict:
         "vad_filter": bool(task.get("vad_filter", True)),
         "original_filename": task.get("original_filename", ""),
         "file_size": task.get("file_size", 0),
-        "model_size": task.get("model_size", ""),
+        "model_size": task.get("model_size") or "",
         "result": result,
         "error": task.get("error"),
     }
@@ -139,6 +141,15 @@ app = FastAPI(
 )
 
 
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
 # --- File helpers ---
 def _convert_to_wav(input_path: str) -> str:
     """Convert audio to 16kHz mono WAV PCM (fixes VBR MP3 truncation in whisper)."""
@@ -157,7 +168,7 @@ def _convert_to_wav(input_path: str) -> str:
         return input_path
 
 def _save_upload(file: UploadFile, content: bytes) -> str:
-    allowed_extensions = {".ogg", ".wav", ".mp3", ".flac", ".m4a"}
+    allowed_extensions = {".ogg", ".oga", ".wav", ".mp3", ".flac", ".m4a"}
     file_ext = Path(file.filename).suffix.lower()
     if file_ext not in allowed_extensions:
         raise HTTPException(
@@ -227,7 +238,11 @@ async def get_task_status(task_id: str):
     task = await task_manager.get_task(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    return _format_task(task)
+    try:
+        return _format_task(task)
+    except Exception as e:
+        logger.exception("Error formatting task %s", task_id)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/tasks", response_model=TaskListResponse)
@@ -291,7 +306,7 @@ async def root():
     }
 
 
-if __name__ == "__main__":
+def main():
     uvicorn.run(
         app,
         host=settings.HOST,
@@ -299,3 +314,7 @@ if __name__ == "__main__":
         log_level="info",
         workers=1,
     )
+
+
+if __name__ == "__main__":
+    main()
