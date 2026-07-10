@@ -22,7 +22,6 @@ class TaskManager:
         language: str,
         beam_size: int,
         vad_filter: bool,
-        diarize: bool = False,
         original_filename: str = "",
         file_size: int = 0,
     ) -> str:
@@ -36,7 +35,6 @@ class TaskManager:
             language=language,
             beam_size=beam_size,
             vad_filter=vad_filter,
-            diarize=diarize,
         )
         return task_id
 
@@ -102,7 +100,6 @@ class TaskManager:
                 language=task["language"],
                 beam_size=task["beam_size"],
                 vad_filter=bool(task["vad_filter"]),
-                diarize=bool(task["diarize"]),
                 progress_callback=progress_callback,
             )
 
@@ -114,6 +111,8 @@ class TaskManager:
             text = result.get("text", "")
             segments = result.get("segments", [])
 
+            language_probability = result.get("language_probability", 1.0)
+
             await self._storage.update_task(
                 task_id,
                 status=TaskStatus.completed.value,
@@ -122,6 +121,7 @@ class TaskManager:
                 audio_duration_sec=audio_duration,
                 text=text,
                 segments=json.dumps(segments, ensure_ascii=False) if segments else None,
+                language_probability=language_probability,
                 error=None,
                 progress=100,
             )

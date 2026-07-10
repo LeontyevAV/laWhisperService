@@ -14,11 +14,9 @@ import uvicorn
 
 from config import settings
 from services.whisper_service import get_whisper_service
-from services.whisperx_service import get_whisperx_service
 from services.task_manager import get_task_manager
 from services.storage import get_storage
 from models.schemas import (
-    TranscriptionRequest,
     TranscriptionResponse,
     Segment,
     TaskCreateResponse,
@@ -76,7 +74,7 @@ def _format_task(task: dict) -> dict:
             success=True,
             text=task["text"] or "",
             language=task.get("language", ""),
-            language_probability=1.0,
+            language_probability=task.get("language_probability", 1.0),
             duration=task.get("audio_duration_sec", 0),
             segments_count=len(segments),
             segments=segments,
@@ -104,7 +102,6 @@ def _format_task(task: dict) -> dict:
         "language": task.get("language", ""),
         "beam_size": task.get("beam_size", 5),
         "vad_filter": bool(task.get("vad_filter", True)),
-        "diarize": bool(task.get("diarize", False)),
         "original_filename": task.get("original_filename", ""),
         "file_size": task.get("file_size", 0),
         "model_size": task.get("model_size", ""),
@@ -183,12 +180,15 @@ def _save_upload(file: UploadFile, content: bytes) -> str:
 
 
 async def read_upload(file: UploadFile) -> bytes:
-    content = await file.read()
-    if len(content) > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    if size > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
         raise HTTPException(
             status_code=413,
             detail=f"File too large. Max: {settings.MAX_FILE_SIZE_MB}MB",
         )
+    file.file.seek(0)
+    content = await file.read()
     return content
 
 
@@ -199,20 +199,18 @@ async def transcribe_audio(
     language: str = Form("ru"),
     beam_size: int = Form(5),
     vad_filter: bool = Form(True),
-    diarize: bool = Form(False),
     _: bool = Depends(verify_api_key),
 ):
     content = await read_upload(file)
     temp_path = _save_upload(file, content)
 
     task_manager = get_task_manager()
-    service = get_whisperx_service() if diarize else get_whisper_service()
+    service = get_whisper_service()
     task_id = await task_manager.create_task(
         audio_path=temp_path,
         language=language,
         beam_size=beam_size,
         vad_filter=vad_filter,
-        diarize=diarize,
         original_filename=file.filename or "",
         file_size=len(content),
     )
@@ -264,7 +262,6 @@ async def list_tasks(
                 transcribe_time_hms=transcribe_hms,
                 audio_duration_hms=audio_hms,
                 language=t.get("language", ""),
-                diarize=bool(t.get("diarize", False)),
                 original_filename=t.get("original_filename", ""),
                 text_preview=text[:200],
             )
@@ -275,7 +272,8 @@ async def list_tasks(
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy", "model": settings.WHISPER_MODEL_SIZE}
+    model = os.path.basename(settings.WHISPER_MODEL_SIZE) if "/" in settings.WHISPER_MODEL_SIZE else settings.WHISPER_MODEL_SIZE
+    return {"status": "healthy", "model": model}
 
 
 @app.get("/")
@@ -283,7 +281,7 @@ async def root():
     return {
         "service": "Speech Recognition Service",
         "version": "1.0.0",
-        "model": settings.WHISPER_MODEL_SIZE,
+        "model": settings.WHISPER_MODEL_SIZE if "/" not in settings.WHISPER_MODEL_SIZE else os.path.basename(settings.WHISPER_MODEL_SIZE),
         "endpoints": {
             "transcribe": "POST /transcribe",
             "task_status": "GET /tasks/{task_id}",

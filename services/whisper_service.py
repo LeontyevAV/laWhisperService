@@ -1,23 +1,11 @@
 import asyncio
-import json
 import logging
-import subprocess
 from typing import Optional
 from faster_whisper import WhisperModel
 
+from services.audio_utils import get_audio_duration
+
 logger = logging.getLogger(__name__)
-
-
-def _get_audio_duration(path: str) -> float:
-    try:
-        result = subprocess.run(
-            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path],
-            capture_output=True, text=True, timeout=10,
-        )
-        data = json.loads(result.stdout)
-        return float(data["format"]["duration"])
-    except Exception:
-        return 0.0
 
 
 class WhisperService:
@@ -46,7 +34,6 @@ class WhisperService:
         language: str = "ru",
         beam_size: int = 5,
         vad_filter: bool = True,
-        diarize: bool = False,
         progress_callback=None,
     ) -> dict:
         try:
@@ -63,12 +50,12 @@ class WhisperService:
             
             text = " ".join([seg.text.strip() for seg in segments])
             segs = [
-                {"start": seg.start, "end": seg.end, "text": seg.text.strip(), "speaker": None}
+                {"start": seg.start, "end": seg.end, "text": seg.text.strip()}
                 for seg in segments
             ]
 
-            duration = info.duration or _get_audio_duration(audio_path) or 0.0
-            logger.info("Duration: info.duration=%.1f, ffprobe=%.1f", info.duration if info.duration else 0, _get_audio_duration(audio_path))
+            duration = info.duration or get_audio_duration(audio_path) or 0.0
+            logger.info("Duration: info.duration=%.1f, ffprobe=%.1f", info.duration or 0, get_audio_duration(audio_path))
 
             result = {
                 "text": text,

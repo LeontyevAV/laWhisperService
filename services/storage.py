@@ -48,10 +48,12 @@ class TaskStorage:
                 )
             """
             )
-            try:
-                conn.execute("ALTER TABLE tasks ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
-            except Exception:
-                pass
+            for col in ["progress INTEGER NOT NULL DEFAULT 0", "language_probability REAL"]:
+                try:
+                    conn.execute(f"ALTER TABLE tasks ADD COLUMN {col}")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e):
+                        raise
             conn.commit()
 
     async def create_task(
@@ -62,16 +64,15 @@ class TaskStorage:
         language: str = "ru",
         beam_size: int = 5,
         vad_filter: bool = True,
-        diarize: bool = False,
     ) -> None:
         def _do():
             with self._conn() as conn:
                 conn.execute(
                     """
                     INSERT INTO tasks
-                        (task_id, status, language, beam_size, vad_filter, diarize,
+                        (task_id, status, language, beam_size, vad_filter,
                          created_at, original_filename, file_size, model_size, progress)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                     """,
                     (
                         task_id,
@@ -79,7 +80,6 @@ class TaskStorage:
                         language,
                         beam_size,
                         int(vad_filter),
-                        int(diarize),
                         datetime.utcnow().isoformat(),
                         original_filename,
                         file_size,

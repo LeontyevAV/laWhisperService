@@ -7,14 +7,6 @@ class Segment(BaseModel):
     start: float
     end: float
     text: str
-    speaker: Optional[str] = None
-
-
-class TranscriptionRequest(BaseModel):
-    language: str = Field(default="ru", description="Language code")
-    beam_size: int = Field(default=5, ge=1, le=10)
-    vad_filter: bool = Field(default=True, description="Voice activity detection filter")
-    diarize: bool = Field(default=False, description="Enable speaker diarization")
 
 
 class TranscriptionResponse(BaseModel):
@@ -51,7 +43,6 @@ class TaskStatusResponse(BaseModel):
     language: str = ""
     beam_size: int = 5
     vad_filter: bool = True
-    diarize: bool = False
     original_filename: str = ""
     file_size: int = 0
     model_size: str = ""
@@ -68,7 +59,6 @@ class TaskListItem(BaseModel):
     transcribe_time_hms: Optional[str] = None
     audio_duration_hms: Optional[str] = None
     language: str
-    diarize: bool
     original_filename: str
     text_preview: str = ""
 
