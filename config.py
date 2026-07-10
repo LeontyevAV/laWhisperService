@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import yaml
@@ -7,13 +8,15 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
+_PROJECT_DIR = Path(__file__).parent.resolve()
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file='.env',
         env_file_encoding='utf-8',
         extra='ignore',
-        yaml_file=Path(__file__).parent / 'settings.yaml',
+        yaml_file=_PROJECT_DIR / 'settings.yaml',
     )
 
     SPEECH_API_KEY: str = ""
@@ -27,6 +30,7 @@ class Settings(BaseSettings):
     LOG_FILE: str = ""
     LOG_LEVEL: str = "INFO"
     DATABASE_PATH: str = "data/whisper_tasks.db"
+    hf_home: str = str(_PROJECT_DIR / '.cache' / 'huggingface')
 
     @classmethod
     def settings_customise_sources(
@@ -47,3 +51,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+os.environ.setdefault('HF_HOME', settings.hf_home)

@@ -31,6 +31,9 @@ logs/
 # Runtime data
 data/
 
+# Cache (huggingface models)
+.cache/
+
 # Temporary files
 tmp/
 temp/
